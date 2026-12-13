@@ -7,6 +7,7 @@ The minimum code that solves the stated problem, changed in the smallest reviewa
 - No features beyond what was asked. No abstractions for single-use code; no configurability, flexibility or hooks nobody requested. "For future extensibility" is a future decision.
 - No error handling for impossible scenarios. Handle the failures that can actually happen.
 - Bias toward deleting code over adding it.
+- Prefer mature, actively maintained libraries over custom implementations.
 - Follow existing code patterns and style, even where you would choose differently in a new project.
 - Names must be self-explanatory; a comment is justified only by what code cannot express: an external quirk being worked around, a non-obvious invariant, a rejected obvious approach. Never ticket tags, dates or plan narratives in comments - that history lives in git and the ticket. This overrides "match existing style": legacy code dense with narrative comments is not a pattern to imitate. AICODE- anchors follow the same bar.
 - For searchable inline knowledge, use `AICODE-NOTE:`, `AICODE-TODO:` or `AICODE-QUESTION:` as appropriate. Before scanning files, search for existing `AICODE-` anchors; update relevant anchors when finishing the task.
@@ -19,6 +20,7 @@ Add unit tests only where needed, such as for complex algorithms or method edge 
 
 ## Surgical changes
 
+- Trace symptoms to their root cause and fix it.
 - Every changed line traces directly to the request. If a line fails that test, revert it.
 - Do not improve, reformat or refactor adjacent code because you are in the file. Do not delete pre-existing dead code unless asked; mention it in the summary.
 - Do clean up orphans your own change created: unused imports, variables, functions.
