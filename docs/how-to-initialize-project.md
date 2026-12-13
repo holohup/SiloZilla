@@ -17,8 +17,12 @@ Distinguish observed behaviour from approved requirements; bring conflicts to th
 ## Apply the agreed setup
 
 1. Initialize Git if needed. Ensure Matt Pocock Skills is installed for the participating agents and configured for this repository using the [upstream instructions](https://github.com/mattpocock/skills). Reuse existing installation and configuration; installed skills alone do not mean the repository is configured.
-2. The updater links `AGENTS.md` to the shared rules in `docs/silozilla/` and imports `AGENTS.md` from Claude Code's instructions when detected. Check each agent loads the rules. Reconcile any earlier manually copied guides with the installed copies so the agent has one source for each rule.
+2. The updater links `AGENTS.md` to the shared rules in `docs/silozilla/` and imports `AGENTS.md` from Claude Code's instructions when detected. Check each agent loads the rules.
 3. Fill `docs/about-project.md` with the agreed project settings and verified commands.
+
+## Projects with manually copied guides
+
+The first run leaves earlier copies in `docs/` and installs the current guides under `docs/silozilla/`. It checks conflicts at the destination path only. Two versions of `how-to-write-code.md` can therefore coexist without a warning. Compare them, preserve project-specific rules and update references before retiring an old copy. Check `AGENTS.md` too. The updater appends a link even when the file already contains the shared rules inline.
 
 ## Updating an existing installation
 
