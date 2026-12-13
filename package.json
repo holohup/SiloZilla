@@ -1,0 +1,21 @@
+{
+  "name": "silozilla",
+  "version": "0.1.0",
+  "description": "Install and update SiloZilla project guides and Matt Pocock Skills.",
+  "license": "MIT",
+  "repository": "github:holohup/SiloZilla",
+  "type": "module",
+  "bin": {
+    "silozilla": "src/cli.js"
+  },
+  "files": ["src", "AGENTS.md", "docs", "skills"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "dependencies": {
+    "skills": "1.10.1"
+  }
+}

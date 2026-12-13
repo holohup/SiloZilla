@@ -4,7 +4,7 @@
 
 A thin framework over [Matt Pocock Skills](https://github.com/mattpocock/skills) that keeps product owners, developers and QA aligned through shared domain language and approved `.feature` scenarios. Scenarios become executable E2E specifications; code and ADRs preserve implementation and architectural decisions. This template adds collaboration and simplicity rules to the skills' engineering workflows.
 
-**Dependencies:** Git, `tree`, and Matt Pocock Skills installed and configured for the participating agents. The application stack and scenario runner are chosen per project.
+**Dependencies:** Git and `tree`. The updater uses Node.js 22.20+ and npm. The application stack and scenario runner are chosen per project.
 
 ## How it works
 
@@ -32,7 +32,17 @@ The lasting specification stays in `features/<capability>/<slug>.feature`, versi
 
 ## Getting started
 
-Ask your agent to follow [the project initialization guide](docs/how-to-initialize-project.md) for a new or existing project.
+From the project root, run the same command for installation and updates.
+
+```sh
+npx --yes --allow-git=root github:holohup/SiloZilla#main
+```
+
+This runs the latest code from this repository. [npm 12 requires a per-command opt-in for Git packages](https://docs.npmjs.com/cli/v12/using-npm/config/#allow-git). On older npm versions you can omit `--allow-git=root`. After installation, agents that support skills can also run `/silozilla` or `$silozilla`.
+
+SiloZilla always installs its guides and update skill in this project. The command detects [skills CLI](https://github.com/vercel-labs/skills) installations of Matt Pocock Skills and refreshes the published set in place. **Global updates affect all projects sharing that installation.** To select a scope explicitly, append `--project` or `--global`. If both exist the command requires a choice. On a fresh install it asks, defaulting to the project in non-interactive sessions.
+
+Review the reported conflicts and commit the project files and lockfiles together. On first adoption, ask your agent to follow [the project initialization guide](docs/how-to-initialize-project.md) to configure the tracker, domain docs and project commands.
 
 ## Sources and acknowledgements
 

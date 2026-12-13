@@ -17,8 +17,18 @@ Distinguish observed behaviour from approved requirements; bring conflicts to th
 ## Apply the agreed setup
 
 1. Initialize Git if needed. Ensure Matt Pocock Skills is installed for the participating agents and configured for this repository using the [upstream instructions](https://github.com/mattpocock/skills). Reuse existing installation and configuration; installed skills alone do not mean the repository is configured.
-2. Merge SiloZilla's `AGENTS.md` guidance and instruction guides into the target, preserving project-specific material. Ensure each participating agent loads the shared instructions.
-3. Fill `about-project.md` with the agreed project settings and verified commands.
+2. The updater links `AGENTS.md` to the shared rules in `docs/silozilla/` and imports `AGENTS.md` from Claude Code's instructions when detected. Check each agent loads the rules. Reconcile any earlier manually copied guides with the installed copies so the agent has one source for each rule.
+3. Fill `docs/about-project.md` with the agreed project settings and verified commands.
+
+## Updating an existing installation
+
+Run `npx --yes --allow-git=root github:holohup/SiloZilla#main` from the project root. npm 12 disables Git packages by default. The flag applies only to this command.
+
+The updater reads [Matt's plugin list](https://github.com/mattpocock/skills/blob/main/.claude-plugin/plugin.json) at the same commit as the skills. A wildcard install also picks up work in progress. Skill content can change while the plugin version stays the same.
+
+Keep `silozilla-lock.json` with the shared guides. The updater compares local contents with the last installed hashes before replacing or removing files. It reports edited guides, changed skill folders and conflicting names. Review and merge those by hand. It preserves `docs/about-project.md` and `docs/agents/` across updates.
+
+Matt's scope comes from the skills CLI lockfiles. Native marketplace plugins have their own update mechanism and are invisible to this detection. Avoid installing the same skills twice for one agent.
 
 ## Verify setup
 
