@@ -165,3 +165,97 @@ test('an update leaves symlinked project paths and their targets alone', { skip:
   assert.ok(!existsSync(join(home, 'about-project.md')))
   assert.ok(!existsSync(join(project, 'skills-lock.json')))
 })
+
+test('legacy edits move once and survive the next refresh, even after an earlier install', t => {
+  const { project, publish, update } = sandbox(t)
+  const old = join(project, 'docs/how-to-write-code.md')
+  const moved = join(project, 'docs/silozilla/how-to-write-code.md')
+  const original = 'My local rules\r\n'
+  write(old, original)
+  write(join(project, 'docs/how-to-write-specs.md'), read('docs/how-to-write-specs.md'))
+  publish(['one'], 'first')
+  update('--project')
+  assert.ok(!existsSync(old))
+  assert.equal(read(moved), original)
+  assert.ok(!existsSync(join(project, 'docs/how-to-write-specs.md')))
+  assert.equal(read(join(project, 'docs/silozilla/how-to-write-specs.md')), read('docs/how-to-write-specs.md'))
+  write(join(project, 'docs/how-to-write-specs.md'), 'Previously customized specs')
+  update()
+  assert.equal(read(join(project, 'docs/silozilla/how-to-write-specs.md')), 'Previously customized specs')
+  assert.ok(!existsSync(join(project, 'docs/how-to-write-specs.md')))
+  const lock = read(join(project, 'silozilla-lock.json'))
+  update()
+  assert.equal(read(moved), original)
+  assert.equal(read(join(project, 'docs/silozilla/how-to-write-specs.md')), 'Previously customized specs')
+  assert.equal(read(join(project, 'silozilla-lock.json')), lock)
+})
+
+test('two independently edited copies stop the update before any changes', t => {
+  const { project, publish, run } = sandbox(t)
+  const a = join(project, 'docs/how-to-write-specs.md')
+  const b = join(project, 'docs/silozilla/how-to-write-specs.md')
+  write(a, 'older project edits')
+  write(b, 'newer project edits')
+  publish(['one'], 'first')
+  const result = run('--project')
+  assert.notEqual(result.code, 0)
+  assert.match(result.output, /docs\/how-to-write-specs.md/)
+  assert.match(result.output, /docs\/silozilla\/how-to-write-specs.md/)
+  assert.equal(read(a), 'older project edits')
+  assert.equal(read(b), 'newer project edits')
+  assert.ok(!existsSync(join(project, 'skills-lock.json')))
+  assert.ok(!existsSync(join(project, 'AGENTS.md')))
+})
+
+test('moving guides retargets links in both directions and keeps one copy of the shared rules', t => {
+  const { project, publish, update } = sandbox(t)
+  const file = path => join(project, path)
+  const old = 'docs/how-to-write-code.md'
+  const target = 'docs/silozilla/how-to-write-code.md'
+  const rules = read('AGENTS.md')
+  write(file(old), [
+    'My rules', '[Stack](about-project.md#build)', '[Tracker](./agents/issue-tracker.md)',
+    '[Specs](how-to-write-specs.md)', '[Image](../pic.png)', '[External](https://example.org/docs/how-to-write-code.md)',
+    'Use `docs/how-to-write-specs.md`.'
+  ].join('\n'))
+  write(file('docs/how-to-write-specs.md'), read('docs/how-to-write-specs.md'))
+  write(file('docs/agents/issue-tracker.md'), '[See](../how-to-write-code.md#local)')
+  write(file('README.md'), '[Code](./docs/how-to-write-code.md#local "Title")\n[spec]: docs/how-to-write-specs.md')
+  write(file('AGENTS.md'), rules + '\n## Project rules\nRead `docs/how-to-write-code.md` first.\n')
+  write(file('CLAUDE.md'), rules + '\nUse docs/how-to-write-code.md for development.\n')
+  publish(['one'], 'first')
+  update()
+  assert.equal(read(file(target)), [
+    'My rules', '[Stack](../about-project.md#build)', '[Tracker](../agents/issue-tracker.md)',
+    '[Specs](how-to-write-specs.md)', '[Image](../../pic.png)', '[External](https://example.org/docs/how-to-write-code.md)',
+    'Use `docs/silozilla/how-to-write-specs.md`.'
+  ].join('\n'))
+  assert.equal(read(file('docs/agents/issue-tracker.md')), '[See](../silozilla/how-to-write-code.md#local)')
+  assert.equal(read(file('README.md')), '[Code](./docs/silozilla/how-to-write-code.md#local "Title")\n[spec]: docs/silozilla/how-to-write-specs.md')
+  assert.ok(read(file('AGENTS.md')).includes('## Project rules\nRead `' + target + '` first.'))
+  assert.ok(read(file('CLAUDE.md')).includes('Use ' + target + ' for development.'))
+  assert.ok(read(file('CLAUDE.md')).includes('@AGENTS.md'))
+  for (const path of ['AGENTS.md', 'CLAUDE.md']) assert.doesNotMatch(read(file(path)), /Use Matt Pocock Skills/)
+  assert.equal(read(file('docs/silozilla/shared-instructions.md')), rules)
+  assert.match(update(), /0 files written, 0 removed/)
+})
+
+test('nested guide copies and relative paths in instructions use the same destination', t => {
+  const { project, publish, update } = sandbox(t)
+  const file = path => join(project, path)
+  const customized = 'Keep local guidance. Follow `../about-project.md` and `../how-to-write-code.md`.'
+  write(file('docs/legacy/how-to-write-specs.md'), customized)
+  write(file('docs/how-to-write-code.md'), read('docs/how-to-write-code.md'))
+  write(file('docs/adr/decision.md'), 'Read `../legacy/how-to-write-specs.md` and [the rules](../how-to-write-code.md).')
+  write(file('.github/copilot-instructions.md'), 'See `../docs/legacy/how-to-write-specs.md`.')
+  write(file('docs/overview.md'), 'Start with `how-to-write-code.md`. External https://example.org/docs/how-to-write-code.md')
+  publish(['one'], 'first')
+  update()
+  assert.equal(read(file('docs/silozilla/how-to-write-specs.md')),
+    'Keep local guidance. Follow `../about-project.md` and `how-to-write-code.md`.')
+  assert.ok(!existsSync(file('docs/legacy/how-to-write-specs.md')))
+  assert.equal(read(file('docs/adr/decision.md')), 'Read `../silozilla/how-to-write-specs.md` and [the rules](../silozilla/how-to-write-code.md).')
+  assert.equal(read(file('.github/copilot-instructions.md')), 'See `../docs/silozilla/how-to-write-specs.md`.')
+  assert.equal(read(file('docs/overview.md')), 'Start with `silozilla/how-to-write-code.md`. External https://example.org/docs/how-to-write-code.md')
+  assert.match(update(), /0 files written, 0 removed/)
+})

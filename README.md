@@ -42,7 +42,9 @@ This runs the latest code from this repository. [npm 12 requires a per-command o
 
 SiloZilla always installs its guides and update skill in this project. The command detects [skills CLI](https://github.com/vercel-labs/skills) installations of Matt Pocock Skills and refreshes the published set in place. **Global updates affect all projects sharing that installation.** To select a scope explicitly, append `--project` or `--global`. If both exist the command requires a choice. On a fresh install it asks, defaulting to the project in non-interactive sessions.
 
-Review the reported conflicts and commit the project files and lockfiles together. On first adoption, ask your agent to follow [the project initialization guide](docs/how-to-initialize-project.md) to configure the tracker, domain docs and project commands.
+On older projects the same command [moves existing guides](docs/how-to-initialize-project.md#projects-with-manually-copied-guides) into `docs/silozilla/`, preserves local edits and updates Markdown references. If two copies contain different local edits, it stops before making changes.
+
+Review the migration diff and commit the project files and lockfiles together. On first adoption, ask your agent to follow [the project initialization guide](docs/how-to-initialize-project.md) to configure the tracker, domain docs and project commands.
 
 ## Sources and acknowledgements
 
