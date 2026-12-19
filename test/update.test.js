@@ -235,9 +235,23 @@ test('moving guides retargets links in both directions and keeps one copy of the
   assert.ok(read(file('AGENTS.md')).includes('## Project rules\nRead `' + target + '` first.'))
   assert.ok(read(file('CLAUDE.md')).includes('Use ' + target + ' for development.'))
   assert.ok(read(file('CLAUDE.md')).includes('@AGENTS.md'))
-  for (const path of ['AGENTS.md', 'CLAUDE.md']) assert.doesNotMatch(read(file(path)), /Use Matt Pocock Skills/)
+  for (const path of ['AGENTS.md', 'CLAUDE.md']) assert.ok(!read(file(path)).includes(rules.trim()))
   assert.equal(read(file('docs/silozilla/shared-instructions.md')), rules)
   assert.match(update(), /0 files written, 0 removed/)
+})
+
+test('upgrading the inline template removes only unchanged shared paragraphs', t => {
+  const { project, publish, update } = sandbox(t)
+  const previous = 'Prefer checking authoritative sources over relying on what you learned during training.'
+  const local = previous + ' Use the internal handbook first.'
+  const shared = 'docs/silozilla/shared-instructions.md'
+  for (const name of ['AGENTS.md', 'CLAUDE.md']) write(join(project, name), previous + '\n\n' + local + '\n')
+  publish(['one'], 'first')
+  update('--project')
+  assert.equal(read(join(project, 'AGENTS.md')), local + '\n\nRead ' + shared + ' at the start of each session.\n')
+  assert.equal(read(join(project, 'CLAUDE.md')), local + '\n\n@AGENTS.md\n')
+  assert.equal(read(join(project, shared)), read('AGENTS.md'))
+  assert.match(update('--project'), /0 files written, 0 removed/)
 })
 
 test('nested guide copies and relative paths in instructions use the same destination', t => {
