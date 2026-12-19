@@ -1,3 +1,4 @@
+import { checkTrace } from '../scripts/check-agent-trace.js'
 import assert from 'node:assert/strict'
 import { spawnSync, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -95,6 +96,28 @@ test('a user installation stays shared while SiloZilla stays in each project', t
   update('--global')
   assert.match(read(skill(home, 'one')), /third/)
   assert.match(read(skill(project, 'one')), /second/)
+})
+
+test('agents can discover and read the installed guides after an update', t => {
+  const { project, home, publish, update } = sandbox(t)
+  mkdirSync(join(home, '.claude'))
+  publish(['one'], 'first')
+  update('--project')
+  update()
+  const file = path => read(join(project, path))
+  const shared = 'docs/silozilla/shared-instructions.md'
+  const guide = 'how-to-write-specs.md'
+  const path = 'docs/silozilla/' + guide
+  assert.match(file('CLAUDE.md'), /^@AGENTS\.md$/m)
+  assert.ok(file('AGENTS.md').includes('Read ' + shared + ' at the start of each session.'))
+  assert.equal(file(shared), read('AGENTS.md'))
+  assert.equal(file(path), read('docs/' + guide))
+  const command = (cmd, output) => ({ kind: 'cmd', cmd, rc: 0, output, before: 'a', after: 'a' })
+  const initial = { kind: 'initial', output: file('AGENTS.md') }
+  const tree = command('tree docs', execFileSync('tree', ['docs'], { cwd: project, encoding: 'utf8' }))
+  const task = [tree, command('cat ' + path, file(path)), { kind: 'call' }]
+  checkTrace(project, [initial, command('cat ' + shared, file(shared)), ...task], [guide])
+  assert.throws(() => checkTrace(project, [initial, ...task], [guide]), /shared-instructions/)
 })
 
 for (const scope of ['project', 'global']) {
