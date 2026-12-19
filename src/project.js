@@ -8,6 +8,10 @@ import legacy from './legacy-hashes.json' with { type: 'json' }
 const bundle = resolve(import.meta.dirname, '..')
 const lock = 'silozilla-lock.json'
 const instructions = 'docs/silozilla/shared-instructions.md'
+const previousGuideNames = new Map([
+  ['how-to-check-user-understanding.md', 'understanding-check.md'],
+  ['how-to-quiz-the-user-on-their-understanding.md', 'understanding-check.md']
+])
 const read = path => readFileSync(path, 'utf8')
 const hash = text => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex')
 
@@ -33,11 +37,23 @@ function findGuides(files, markdown) {
   for (const path of files.keys()) {
     if (!path.startsWith('docs/silozilla/')) continue
     const name = posix.basename(path)
-    const old = 'docs/' + name
-    const copies = markdown.filter(p => p.startsWith('docs/') && p !== path && posix.basename(p) === name)
-    checkPath(old)
+    const names = [name]
+    const previous = previousGuideNames.get(name)
+    if (previous && !files.has('docs/silozilla/' + previous)) {
+      const installed = 'docs/silozilla/' + previous
+      if (moves.has(installed)) throw Error(`Multiple guides replace ${installed}`)
+      // The Markdown scan omits symlinks and missing files that other guides may still link to.
+      checkPath(installed)
+      moves.set(installed, path)
+      names.push(previous)
+    }
+    for (const source of names) {
+      const old = 'docs/' + source
+      checkPath(old)
+      moves.set(old, path)
+    }
+    const copies = markdown.filter(p => p.startsWith('docs/') && p !== path && names.includes(posix.basename(p)))
     guides.set(path, copies)
-    moves.set(old, path)
     for (const copy of copies) moves.set(copy, path)
   }
   return { guides, moves }
@@ -136,7 +152,7 @@ export function prepareProject(agents) {
     const skill = /^(.*)\/([a-z0-9-]+)\/SKILL\.md$/.exec(path)
     if (!/^docs\/silozilla\/[a-z0-9-]+\.md$/.test(path) && !skillDirs.has(skill?.[1])) continue
     const body = load(path)
-    if (body !== undefined) {
+    if (body !== undefined && !removals.has(path)) {
       if (hash(body) !== previous[path]) {
         console.warn(`Kept local change: ${path}`)
         continue

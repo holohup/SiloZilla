@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawnSync, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 
-const cli = resolve('src/cli.js')
 const read = path => readFileSync(path, 'utf8')
 function write(path, body) {
   mkdirSync(dirname(path), { recursive: true })
@@ -13,6 +12,7 @@ function write(path, body) {
 }
 
 function sandbox(t) {
+  let cli = resolve('src/cli.js')
   const root = mkdtempSync(join(tmpdir(), 'silozilla test '))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const home = join(root, 'home')
@@ -38,6 +38,18 @@ function sandbox(t) {
     git('add', '.')
     git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', version)
   }
+  function releaseGuide(name) {
+    const release = join(root, 'release')
+    if (!existsSync(release)) {
+      for (const path of ['src', 'docs', 'skills', 'package.json', 'AGENTS.md']) {
+        cpSync(path, join(release, path), { recursive: true })
+      }
+      symlinkSync(resolve('node_modules'), join(release, 'node_modules'), 'junction')
+    }
+    const source = guideNames.find(file => existsSync(join(release, 'docs', file)))
+    if (source !== name) renameSync(join(release, 'docs', source), join(release, 'docs', name))
+    cli = join(release, 'src/cli.js')
+  }
   function run(...args) {
     const result = spawnSync(process.execPath, ['--no-experimental-fetch', cli, ...args], { cwd: project, env, encoding: 'utf8', timeout: 30000 })
     assert.ifError(result.error)
@@ -48,7 +60,7 @@ function sandbox(t) {
     assert.equal(code, 0, output)
     return output
   }
-  return { project, home, publish, run, update }
+  return { project, home, publish, run, update, releaseGuide }
 }
 
 test('one command follows changes in the published set and keeps project settings', t => {
@@ -67,7 +79,7 @@ test('one command follows changes in the published set and keeps project setting
   assert.ok(!existsSync(skill('old')))
   assert.equal(read(join(project, 'docs/about-project.md')), 'Local settings')
   assert.match(read(join(project, 'AGENTS.md')), /^Local rules\n.*docs\/silozilla/s)
-  assert.ok(existsSync(join(project, 'docs/silozilla/understanding-check.md')))
+  assert.equal(read(join(project, 'docs/silozilla', bundledGuide)), template)
   assert.ok(existsSync(skill('silozilla')))
 })
 
@@ -258,4 +270,118 @@ test('nested guide copies and relative paths in instructions use the same destin
   assert.equal(read(file('.github/copilot-instructions.md')), 'See `../docs/silozilla/how-to-write-specs.md`.')
   assert.equal(read(file('docs/overview.md')), 'Start with `silozilla/how-to-write-code.md`. External https://example.org/docs/how-to-write-code.md')
   assert.match(update(), /0 files written, 0 removed/)
+})
+
+const original = 'understanding-check.md'
+const oldGuide = 'docs/silozilla/' + original
+const checkGuide = 'how-to-check-user-understanding.md'
+const quizGuide = 'how-to-quiz-the-user-on-their-understanding.md'
+
+const guideNames = [original, checkGuide, quizGuide]
+const bundledGuide = guideNames.find(file => existsSync(join('docs', file)))
+const template = read(join('docs', bundledGuide))
+
+test('installing the original guide leaves possible future names alone', t => {
+  const { project, publish, update, releaseGuide } = sandbox(t)
+  releaseGuide(original)
+  write(join(project, 'docs', checkGuide), 'My checklist')
+  write(join(project, 'docs/silozilla', quizGuide), 'My quiz')
+  publish(['one'], 'first')
+  update()
+  assert.equal(read(join(project, oldGuide)), template)
+  assert.equal(read(join(project, 'docs', checkGuide)), 'My checklist')
+  assert.equal(read(join(project, 'docs/silozilla', quizGuide)), 'My quiz')
+})
+
+for (const missing of [false, true]) {
+  test('a renamed guide redirects links and replaces its lock entry' + (missing ? ' even if missing' : ''), t => {
+    const { project, publish, update, releaseGuide } = sandbox(t)
+    const file = path => join(project, path)
+    const target = 'docs/silozilla/' + checkGuide
+    releaseGuide(original)
+    const lock = () => JSON.parse(read(file('silozilla-lock.json'))).files
+    publish(['one'], 'first')
+    update()
+    const digest = lock()[oldGuide]
+    if (missing) rmSync(file(oldGuide))
+    write(file('README.md'), '[Quiz](./' + oldGuide + '#finish)')
+    write(file('AGENTS.md'), 'Read ' + oldGuide + ' first.')
+    write(file('docs/agents/guide.md'), '[Quiz](../silozilla/understanding-check.md#finish)')
+    releaseGuide(checkGuide)
+    update()
+    assert.ok(!existsSync(file(oldGuide)))
+    assert.equal(read(file(target)), template)
+    assert.equal(read(file('README.md')), '[Quiz](./' + target + '#finish)')
+    assert.ok(read(file('AGENTS.md')).startsWith('Read ' + target + ' first.'))
+    assert.equal(read(file('docs/agents/guide.md')), '[Quiz](../silozilla/' + checkGuide + '#finish)')
+    assert.equal(lock()[oldGuide], undefined)
+    assert.equal(lock()[target], digest)
+    assert.match(update(), /0 files written, 0 removed/)
+  })
+}
+
+test('a rename stops for conflicting edits, then carries the local version over a clean destination', t => {
+  const { project, publish, run, update, releaseGuide } = sandbox(t)
+  const file = path => join(project, path)
+  const target = 'docs/silozilla/' + quizGuide
+  releaseGuide(original)
+  publish(['one'], 'first')
+  update()
+  const before = read(file('silozilla-lock.json'))
+  write(file(oldGuide), 'My quiz [end](understanding-check.md#finish)')
+  write(file(target), 'Another local version')
+  publish(['one'], 'second')
+  releaseGuide(quizGuide)
+  const result = run()
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes(oldGuide) && result.output.includes(target))
+  assert.equal(read(file(oldGuide)), 'My quiz [end](understanding-check.md#finish)')
+  assert.equal(read(file(target)), 'Another local version')
+  assert.equal(read(file('silozilla-lock.json')), before)
+  assert.match(read(file('.agents/skills/one/SKILL.md')), /first/)
+
+  write(file(target), template)
+  update()
+  assert.equal(read(file(target)), 'My quiz [end](' + quizGuide + '#finish)')
+  assert.ok(!existsSync(file(oldGuide)))
+  const { files } = JSON.parse(read(file('silozilla-lock.json')))
+  assert.equal(files[oldGuide], undefined)
+  assert.equal(files[target], JSON.parse(before).files[oldGuide])
+  assert.match(update(), /0 files written, 0 removed/)
+})
+
+for (const local of ['docs/understanding-check.md', oldGuide]) {
+  test(`a rename consolidates untracked copies and rebases links in the edits at ${local}`, t => {
+    const { project, publish, update, releaseGuide } = sandbox(t)
+    const file = path => join(project, path)
+    const target = 'docs/silozilla/' + quizGuide
+    const copies = [oldGuide, 'docs/understanding-check.md', 'docs/legacy/understanding-check.md']
+    const link = local === oldGuide ? '../about-project.md' : 'about-project.md'
+    for (const path of copies) write(file(path), path === local ? `Local [project](${link})` : template)
+    write(file('docs/unrelated.md'), template)
+    write(file('README.md'), 'See docs/understanding-check.md and docs/legacy/understanding-check.md.')
+    publish(['one'], 'first')
+    releaseGuide(quizGuide)
+    update()
+    assert.equal(read(file(target)), 'Local [project](../about-project.md)')
+    assert.equal(read(file('README.md')), 'See ' + target + ' and ' + target + '.')
+    assert.equal(read(file('docs/unrelated.md')), template)
+    for (const path of copies) assert.ok(!existsSync(file(path)))
+    assert.match(update(), /0 files written, 0 removed/)
+  })
+}
+
+test('a rename refuses an untracked symlink at the old guide path', { skip: process.platform === 'win32' }, t => {
+  const { project, home, publish, run, releaseGuide } = sandbox(t)
+  write(join(home, 'private.md'), 'Private')
+  mkdirSync(join(project, 'docs/silozilla'), { recursive: true })
+  symlinkSync(join(home, 'private.md'), join(project, oldGuide))
+  publish(['one'], 'first')
+  releaseGuide(checkGuide)
+  const result = run()
+  assert.notEqual(result.code, 0)
+  assert.match(result.output, /symbolic link/)
+  assert.equal(read(join(home, 'private.md')), 'Private')
+  assert.ok(!existsSync(join(project, 'docs/silozilla', checkGuide)))
+  assert.ok(!existsSync(join(project, 'skills-lock.json')))
 })
